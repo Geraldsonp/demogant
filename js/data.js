@@ -234,12 +234,13 @@ const incidentsData = [
     }
 ];
 
-// Transform data for Scheduler
+// Transform data for Scheduler - separate assigned and unassigned
 const schedulerData = [];
+const unassignedAppointments = [];
 let appointmentId = 1;
 
 incidentsData.forEach(incident => {
-    schedulerData.push({
+    const appointment = {
         id: appointmentId++,
         text: `${incident.incident} - Hour ${incident.hour}`,
         startDate: new Date(2025, 9, 3, incident.hour, 0),
@@ -249,12 +250,18 @@ incidentsData.forEach(incident => {
         pickupLocation: incident.pickupLocation,
         dropoffLocation: incident.dropoffLocation,
         description: `Patient: ${incident.patientName}, Incident: ${incident.incident}, Unit: ${incident.unit}, Start Time: ${incident.startTime}, Pickup: ${incident.pickupLocation}, Dropoff: ${incident.dropoffLocation}`
-    });
+    };
+    
+    // Separate unassigned from assigned appointments
+    if (incident.unit === "Unassigned") {
+        unassignedAppointments.push(appointment);
+    } else {
+        schedulerData.push(appointment);
+    }
 });
 
 // Resources for scheduler (Units)
 const units = [
-    { id: "Unassigned", text: "Unassigned", color: "#95a5a6" },
     { id: "Unit1", text: "Unit 1", color: "#ff6b6b" },
     { id: "Unit2", text: "Unit 2", color: "#4ecdc4" },
     { id: "Unit3", text: "Unit 3", color: "#45b7d1" },
@@ -267,6 +274,7 @@ const units = [
 // Export data for use in other files
 window.schedulerData = {
     appointments: schedulerData,
+    unassignedAppointments: unassignedAppointments,
     resources: units
 };
 
