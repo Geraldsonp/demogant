@@ -103,8 +103,24 @@ function initializeScheduler() {
                 createItemElement(e.itemData);
             },
             onAdd: function(e) {
+                // Get the original appointment data from fromData (dragged item)
+                const originalData = e.fromData;
+                
+                // Get the drop target info from itemData (where it was dropped)
+                const dropTargetData = e.itemData;
+                
+                // Create appointment with original time but new resource
+                const newAppointment = {
+                    ...originalData,
+                    // Keep original start and end times from the dragged item
+                    startDate: originalData.startDate,
+                    endDate: originalData.endDate,
+                    // Update only the resource from where it was dropped
+                    resourceId: dropTargetData.resourceId || originalData.resourceId
+                };
+                
                 // Add appointment to scheduler and remove from list
-                e.component.addAppointment(e.itemData);
+                e.component.addAppointment(newAppointment);
                 e.itemElement.remove();
             }
         },
