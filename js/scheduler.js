@@ -1,5 +1,44 @@
 // Scheduler Implementation
 var unassignedListInstance;
+const draggingGroupName = 'appointmentsGroup';
+
+// Function to create draggable list item
+function createItemElement(data) {
+    const card = $('<div>')
+        .addClass('unassigned-appointment-card dx-card');
+    
+    const title = $('<div>')
+        .addClass('unassigned-card-title')
+        .text(data.text);
+    card.append(title);
+    
+    const patient = $('<div>')
+        .addClass('unassigned-card-patient')
+        .text('Patient: ' + data.patientName);
+    card.append(patient);
+    
+    const time = $('<div>')
+        .addClass('unassigned-card-time')
+        .text(data.startDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) + 
+              ' - ' + 
+              data.endDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}));
+    card.append(time);
+    
+    card.appendTo('#unassigned-list')
+        .dxDraggable({
+            group: draggingGroupName,
+            data: data,
+            clone: true,
+            onDragEnd: function(e) {
+                if (e.toData) {
+                    e.cancel = true;
+                }
+            },
+            onDragStart: function(e) {
+                e.itemData = e.fromData;
+            }
+        });
+}
 
 function initializeUnassignedList() {
     if (!window.schedulerData || !window.schedulerData.unassignedAppointments) {
@@ -7,53 +46,19 @@ function initializeUnassignedList() {
         return;
     }
 
-    console.log("Initializing Unassigned List with:", window.schedulerData.unassignedAppointments);
-
-    // Initialize dxList with draggable items using ArrayStore for proper data management
-    unassignedListInstance = $("#unassigned-list").dxList({
-        dataSource: new DevExpress.data.ArrayStore({
-            data: window.schedulerData.unassignedAppointments,
-            key: "id"
-        }),
-        itemDragging: {
-            allowReordering: false,
-            group: "appointmentsGroup",
-            data: function(itemData) {
-                // Return the full appointment data to be used in the drop event
-                console.log("Data function called with:", itemData);
-                return itemData;
-            },
-            onDragStart: function(e) {
-                console.log("Drag started from list. ItemElement:", e.itemElement);
-                console.log("ItemData:", e.itemData);
-            },
-            onDragEnd: function(e) {
-                console.log("Drag ended:", e);
-            }
-        },
-        itemTemplate: function(data, index, element) {
-            const card = $("<div>").addClass("unassigned-appointment-card");
-            
-            const title = $("<div>")
-                .addClass("unassigned-card-title")
-                .text(data.text);
-            card.append(title);
-            
-            const patient = $("<div>")
-                .addClass("unassigned-card-patient")
-                .text("Patient: " + data.patientName);
-            card.append(patient);
-            
-            const time = $("<div>")
-                .addClass("unassigned-card-time")
-                .text(data.startDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) + 
-                      " - " + 
-                      data.endDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}));
-            card.append(time);
-            
-            element.append(card);
+    // Make the list container a draggable drop target
+    $('#unassigned-list').dxDraggable({
+        data: 'dropArea',
+        group: draggingGroupName,
+        onDragStart: function(e) {
+            e.cancel = true;
         }
-    }).dxList("instance");
+    });
+
+    // Create draggable items for each unassigned appointment
+    window.schedulerData.unassignedAppointments.forEach(function(appointment) {
+        createItemElement(appointment);
+    });
 }
 
 function initializeScheduler() {
@@ -62,8 +67,6 @@ function initializeScheduler() {
         console.error("Scheduler data not available yet");
         return;
     }
-
-    console.log("Initializing Scheduler with appointments:", window.schedulerData.appointments);
 
     // Initialize Scheduler with appointment dragging configuration
     $("#scheduler").dxScheduler({
@@ -93,76 +96,19 @@ function initializeScheduler() {
             }
         ],
         appointmentDragging: {
-            group: "appointmentsGroup",
+            group: draggingGroupName,
+            onRemove: function(e) {
+                // Delete appointment from scheduler and create list item
+                e.component.deleteAppointment(e.itemData);
+                createItemElement(e.itemData);
+            },
             onAdd: function(e) {
-                console.log("=== Drag & Drop Event ===");
-                console.log("fromIndex:", e.fromIndex);
-                console.log("fromComponent:", e.fromComponent);
-                
-                // Get the full appointment data from the fromComponent using the index
-                let fullAppointmentData = null;
-                
-                if (e.fromComponent && e.fromIndex !== undefined && e.fromIndex !== null) {
-                    const fromList = e.fromComponent;
-                    const dataSource = fromList.getDataSource();
-                    const items = dataSource.items();
-                    fullAppointmentData = items[e.fromIndex];
-                    console.log("Got data from fromComponent by index:", fullAppointmentData);
-                }
-                
-                if (!fullAppointmentData) {
-                    console.error("No appointment data available");
-                    return;
-                }
-                
-                // The itemData from the event has the target position info
-                const targetInfo = e.itemData;
-                console.log("Target info:", targetInfo);
-                
-                // Calculate duration from original appointment
-                const duration = fullAppointmentData.endDate - fullAppointmentData.startDate;
-                
-                // Use the target information from itemData
-                let targetDate = targetInfo.startDate || fullAppointmentData.startDate;
-                let targetResource = targetInfo.resourceId || "Unit1";
-                
-                console.log("Target date:", targetDate);
-                console.log("Target resource:", targetResource);
-                
-                // Create new appointment with all the original data
-                const newAppointment = {
-                    id: fullAppointmentData.id,
-                    text: fullAppointmentData.text,
-                    patientName: fullAppointmentData.patientName,
-                    pickupLocation: fullAppointmentData.pickupLocation,
-                    dropoffLocation: fullAppointmentData.dropoffLocation,
-                    description: fullAppointmentData.description,
-                    startDate: new Date(targetDate),
-                    endDate: new Date(new Date(targetDate).getTime() + duration),
-                    resourceId: targetResource
-                };
-                
-                console.log("Adding appointment to scheduler:", newAppointment);
-                
-                // Add to scheduler
-                const scheduler = $("#scheduler").dxScheduler("instance");
-                
-                // Use a timeout to ensure the drop operation completes
-                setTimeout(function() {
-                    scheduler.addAppointment(newAppointment);
-                    
-                    // Remove from unassigned list
-                    const unassignedList = $("#unassigned-list").dxList("instance");
-                    const dataSource = unassignedList.getDataSource();
-                    dataSource.store().remove(fullAppointmentData.id).then(function() {
-                        dataSource.reload();
-                        console.log("Removed from unassigned list");
-                    });
-                }, 0);
+                // Add appointment to scheduler and remove from list
+                e.component.addAppointment(e.itemData);
+                e.itemElement.remove();
             }
         },
         appointmentTemplate: function(itemData, itemIndex, contentElement) {
-            console.log(contentElement);
             // Get appointment data
             const appointment = itemData.appointmentData;
             if (!appointment) {
@@ -170,8 +116,6 @@ function initializeScheduler() {
                 contentElement.text("No data");
                 return;
             }
-            
-            console.log("Rendering appointment:", appointment);
             
             // Create appointment content
             const appointmentDiv = contentElement
@@ -234,13 +178,13 @@ function initializeScheduler() {
             return content;
         },
         onAppointmentClick: function(e) {
-            console.log("Appointment clicked:", e.appointmentData);
+            // Handle appointment click if needed
         },
         onAppointmentAdded: function(e) {
-            console.log("Appointment added:", e.appointmentData);
+            // Handle appointment added if needed
         },
         onAppointmentUpdated: function(e) {
-            console.log("Appointment updated:", e.appointmentData);
+            // Handle appointment updated if needed
         },
         onAppointmentUpdating: function(e) {
             // Only allow changing the unit assignment, not the time
@@ -258,9 +202,11 @@ function initializeScheduler() {
             }
             
             // Allow changing resourceId (unit assignment)
-            if (newData.resourceId !== oldData.resourceId) {
-                console.log("Unit assignment changed from", oldData.resourceId, "to", newData.resourceId);
-            }
+            // Unit assignment changes are allowed
+        },
+        onAppointmentDeleting: function(e) {
+            // This fires when an appointment is about to be deleted
+            // Allow deletion when dragging to unassigned list
         },
         editing: {
             allowAdding: false,
